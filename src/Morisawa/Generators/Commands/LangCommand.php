@@ -2,9 +2,13 @@
 
 namespace Morisawa\Generators\Commands;
 
-use File;
 use Illuminate\Console\Command;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationRuleParser;
 use ReflectionClass;
+use Stringable;
 
 /**
  * Class LangCommand
@@ -25,7 +29,7 @@ class LangCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Batch sync all Request rules to _Validation lang file with compact format.';
+    protected $description = 'Batch sync all Request rules to the _Validation lang file.';
 
     /**
      * Execute the command.
@@ -44,7 +48,8 @@ class LangCommand extends Command
      */
     public function fire()
     {
-        $masterFile = lang_path('en/_Validation.php');
+        $langFile = 'en/_Validation.php';
+        $masterFile = lang_path($langFile);
         if (! File::exists($masterFile) || File::size($masterFile) === 0) {
             $this->initializeMasterFile($masterFile);
         }
@@ -78,8 +83,13 @@ class LangCommand extends Command
             }
             $this->syncRequestToData($data, $request);
         }
+        $defaultMessages = trans('validation', [], 'en');
+        if (is_array($defaultMessages)) {
+            $this->fillDefaultMessages($data, $defaultMessages);
+        }
+
         $this->saveDataToMasterFile($masterFile, $data);
-        $this->info("Successfully batch synced all rules to: {$masterFile}");
+        $this->info("Successfully batch synced all rules to: lang/{$langFile}");
     }
 
     protected function initializeMasterFile($path)
@@ -92,7 +102,7 @@ class LangCommand extends Command
         File::put($path, $initial);
     }
 
-    protected function syncRequestToData(&$data, $request)
+    protected function syncRequestToData(array &$data, object $request): void
     {
         $parts = explode('.', $request->langPath);
         if ($parts[0] === '_Validation') {
@@ -105,39 +115,61 @@ class LangCommand extends Command
             }
             $temp = &$temp[$step];
         }
-        $rules = $request->rules();
-        foreach ($rules as $field => $payload) {
-            if (is_string($payload)) {
-                $individualRules = explode('|', $payload);
-            } elseif (is_array($payload)) {
-                $individualRules = $payload;
-            } else {
-                $individualRules = [];
-            }
-            foreach ($individualRules as $rule) {
-                $ruleName = head(explode(':', $rule));
-                $langKey = "{$field}.{$ruleName}";
+        foreach ($request->rules() as $field => $payload) {
+            $individualRules = is_string($payload) ? explode('|', $payload) : Arr::wrap($payload);
 
-                if (! isset($temp[$langKey])) {
-                    $temp[$langKey] = '';
+            foreach ($individualRules as $rule) {
+                if (! is_string($rule) && ! $rule instanceof Stringable) {
+                    continue;
+                }
+
+                [$ruleName] = ValidationRuleParser::parse((string) $rule);
+
+                if ($ruleName !== '') {
+                    $temp[$field.'.'.Str::snake($ruleName)] ??= '';
                 }
             }
         }
     }
 
-    protected function saveDataToMasterFile($path, $data)
+    private function fillDefaultMessages(array &$data, array $defaultMessages): void
     {
-        $export = var_export($data, true);
-        $patterns = [
-            "/\barray\s*\(\s*/" => '[',           // array( -> [
-            "/\n\s*\)/" => ']',           // ) -> ]
-            "/\)/" => ']',           // ) -> ]
-            "/=>\s+\[/" => ' => [',      // => [
-            '/  /' => '    ',
-        ];
-        $export = preg_replace(array_keys($patterns), array_values($patterns), $export);
-        $content = "<?php\n\nreturn {$export};\n";
-        File::put($path, $content);
+        foreach ($data as $key => &$value) {
+            if (is_array($value)) {
+                $this->fillDefaultMessages($value, $defaultMessages);
+            } elseif ($value === '' && is_string($key) && str_contains($key, '.')) {
+                $rule = Str::afterLast($key, '.');
+                $message = $defaultMessages[$rule] ?? null;
+
+                if (is_string($message) || (is_array($message) && isset($message['string']))) {
+                    $value = $message;
+                }
+            }
+        }
+    }
+
+    protected function saveDataToMasterFile(string $path, array $data): void
+    {
+        File::replace($path, "<?php\n\nreturn ".$this->exportArray($data).";\n");
+    }
+
+    private function exportArray(array $data, int $depth = 0): string
+    {
+        if ($data === []) {
+            return '[]';
+        }
+
+        $indent = str_repeat('    ', $depth);
+        $lines = ['['];
+
+        foreach ($data as $key => $value) {
+            $exportedValue = is_array($value) ? $this->exportArray($value, $depth + 1) : var_export($value, true);
+            $lines[] = $indent.'    '.var_export($key, true).' => '.$exportedValue.',';
+        }
+
+        $lines[] = $indent.']';
+
+        return implode("\n", $lines);
     }
 
     protected function getClassFullNameFromFile($file)

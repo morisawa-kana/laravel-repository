@@ -50,7 +50,7 @@ class JobCommand extends Command
 
     public function fire()
     {
-        $name = Str::title($this->argument('name'));
+        $name = Str::studly($this->argument('name'));
         // 判定子路径名称
         $sub = null;
         $_path = $this->option('path');
@@ -62,10 +62,13 @@ class JobCommand extends Command
             default => $_path,
         };
         try {
-            (new JobGenerator([
+            $generator = new JobGenerator([
                 'name' => $name,
                 'subpath' => $sub,
-            ]))->run();
+            ]);
+            $generator->run();
+
+            $this->registerQueue($generator);
 
             $this->info("Job $name created successfully");
         } catch (FileAlreadyExistsException $e) {
@@ -73,6 +76,64 @@ class JobCommand extends Command
 
             return false;
         }
+    }
+
+    protected function registerQueue(JobGenerator $generator): void
+    {
+        $path = $generator->getBasePath().'/Providers/QueueServiceProvider.php';
+        $marker = '// :end-queue-routes:';
+        $files = $generator->getFilesystem();
+        if (! $files->exists($path)) {
+            // 与 BindingsCommand 一致，Provider 的模板及启动注册交给 make:provider。
+            $this->call('make:provider', ['name' => 'QueueServiceProvider']);
+            $provider = $files->get($path);
+            $provider = str_replace(
+                'use Illuminate\Support\ServiceProvider;',
+                'use Illuminate\Support\Facades\Queue;'.PHP_EOL.'use Illuminate\Support\ServiceProvider;',
+                $provider,
+            );
+            $provider = preg_replace(
+                '/(public function boot\([^)]*\)(?:\s*:\s*void)?\s*\{)/',
+                '$1'.PHP_EOL.'        '.$marker,
+                $provider,
+                1,
+            );
+            $files->put($path, $provider);
+        }
+
+        $provider = $files->get($path);
+        $namespace = substr($generator->getNamespace(), strlen('namespace '), -1);
+        $class = '\\'.$namespace.'\\'.$generator->getClass();
+        if (str_contains($provider, $class.'::class')) {
+            return;
+        }
+        if (! str_contains($provider, $marker)) {
+            $this->warn('Queue route marker '.$marker.' not found in QueueServiceProvider.php.');
+
+            return;
+        }
+
+        $segments = explode('\\', $namespace);
+        $jobsIndex = array_search('Jobs', $segments, true);
+        $queue = $jobsIndex === false ? 'default' : ($segments[$jobsIndex + 1] ?? 'default');
+        $route = "Queue::route({$class}::class, '{$queue}');";
+        $groupMarker = '// :end-queue-group:'.$queue.':';
+        if (str_contains($provider, $groupMarker)) {
+            $provider = str_replace($groupMarker, $route.PHP_EOL.'        '.$groupMarker, $provider);
+        } else {
+            // 兼容已有手写分块，保留分块中已有的队列映射。
+            $pattern = '~(/\*\*\s*\*\s*'.preg_quote($queue, '~').'\s*\*/).*?(?=\r?\n[ \t]*/\*\*|\r?\n[ \t]*'.preg_quote($marker, '~').')~s';
+            $provider = preg_replace_callback($pattern, static function ($match) use ($route, $groupMarker) {
+                return rtrim($match[0]).PHP_EOL.'        '.$route.PHP_EOL.'        '.$groupMarker.PHP_EOL;
+            }, $provider, 1, $count);
+            if ($count === 0) {
+                $group = '/**'.PHP_EOL.'         * '.$queue.PHP_EOL.'         */'.PHP_EOL.
+                    '        '.$route.PHP_EOL.'        '.$groupMarker.PHP_EOL.PHP_EOL.'        ';
+                $provider = str_replace($marker, $group.$marker, $provider);
+            }
+        }
+        $files->put($path, $provider);
+        $this->info("Queue route registered: {$queue}");
     }
 
     protected function getArguments()

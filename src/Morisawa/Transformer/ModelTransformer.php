@@ -2,8 +2,8 @@
 
 namespace Morisawa\Transformer;
 
-use Morisawa\TransformerAbstract;
 use Morisawa\Contracts\Transformable;
+use Morisawa\TransformerAbstract;
 
 /**
  * Class ModelTransformer

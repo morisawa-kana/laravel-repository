@@ -4,17 +4,16 @@ namespace Morisawa\Presenter;
 
 use Exception;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Pagination\AbstractPaginator;
 use Illuminate\Pagination\AbstractCursorPaginator;
+use Illuminate\Pagination\AbstractPaginator;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Pagination\Paginator;
+use Morisawa\Contracts\PresenterInterface;
 use Morisawa\Manager;
 use Morisawa\Pagination\IlluminatePaginatorAdapter;
 use Morisawa\Resource\Collection;
 use Morisawa\Resource\Item;
 use Morisawa\Serializer\SerializerAbstract;
 use Morisawa\TransformerAbstract;
-use Morisawa\Contracts\PresenterInterface;
 
 /**
  * Class FractalPresenter
