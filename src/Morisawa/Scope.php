@@ -308,20 +308,11 @@ class Scope implements \JsonSerializable
         $resourceKey = $this->resource->getResourceKey();
 
         if ($this->resource instanceof Collection) {
-            if (! empty($resourceKey)) {
-                return $serializer->collection($resourceKey, $data);
-            }
-
-            return $serializer->collection(null, $data);
+            return $serializer->collection($resourceKey ?: null, $data);
         }
 
         if ($this->resource instanceof Item) {
-            // this is where it breaks now.
-            if (! empty($resourceKey)) {
-                return $serializer->item($resourceKey, $data);
-            }
-
-            return $serializer->item(null, $data);
+            return $serializer->item($resourceKey ?: null, $data);
         }
 
         return $serializer->null();

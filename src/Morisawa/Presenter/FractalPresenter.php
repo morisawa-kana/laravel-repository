@@ -2,7 +2,6 @@
 
 namespace Morisawa\Presenter;
 
-use Exception;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Pagination\AbstractCursorPaginator;
 use Illuminate\Pagination\AbstractPaginator;
@@ -42,15 +41,8 @@ abstract class FractalPresenter implements PresenterInterface
      */
     protected $resource = null;
 
-    /**
-     * @throws Exception
-     */
     public function __construct()
     {
-        if (! class_exists('Morisawa\Manager')) {
-            throw new Exception(trans('repository::packages.Morisawa_fractal_required'));
-        }
-
         $this->fractal = new Manager;
         $this->parseIncludes();
         $this->setupSerializer();
@@ -110,15 +102,9 @@ abstract class FractalPresenter implements PresenterInterface
      *
      *
      * @return mixed
-     *
-     * @throws Exception
      */
     public function present($data)
     {
-        if (! class_exists('Morisawa\Manager')) {
-            throw new Exception(trans('repository::packages.Morisawa_fractal_required'));
-        }
-
         if ($data instanceof EloquentCollection) {
             $this->resource = $this->transformCollection($data);
         } elseif ($data instanceof AbstractPaginator || $data instanceof AbstractCursorPaginator) {

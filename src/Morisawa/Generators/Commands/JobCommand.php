@@ -2,7 +2,7 @@
 
 /*
  * @Author: もりさわかな
- * @LastEditTime: 2026-08-04 17:03:45
+ * @LastEditTime: 2026-12-02 10:34:30
  */
 
 namespace Morisawa\Generators\Commands;

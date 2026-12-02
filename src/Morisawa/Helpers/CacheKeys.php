@@ -40,7 +40,7 @@ class CacheKeys
      */
     public static function loadKeys()
     {
-        if (! is_null(self::$keys) && is_array(self::$keys)) {
+        if (is_array(self::$keys)) {
             return self::$keys;
         }
 

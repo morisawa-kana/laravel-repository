@@ -919,7 +919,7 @@ abstract class BaseRepository implements RepositoryCriteriaInterface, Repository
      */
     protected function applyScope()
     {
-        if (isset($this->scopeQuery) && is_callable($this->scopeQuery)) {
+        if (is_callable($this->scopeQuery ?? null)) {
             $callback = $this->scopeQuery;
             $this->model = $callback($this->model);
         }
