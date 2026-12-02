@@ -82,6 +82,9 @@ interface RepositoryInterface
      */
     public function find($id, $columns = ['*']);
 
+    /** Find records keyed by their primary key. */
+    public function findKeyedById(int|string|array $ids, bool $strict = true, array $columns = ['*']);
+
     /**
      * Find data by unique key and value
      *

@@ -2,7 +2,7 @@
 
 /*
  * @Author: もりさわかな
- * @LastEditTime: 2026-12-02 10:34:30
+ * @LastEditTime: 2026-12-02 11:21:25
  */
 
 namespace Morisawa\Generators\Commands;
@@ -104,7 +104,7 @@ class JobCommand extends Command
         $provider = $files->get($path);
         $namespace = substr($generator->getNamespace(), strlen('namespace '), -1);
         $class = '\\'.$namespace.'\\'.$generator->getClass();
-        if (str_contains($provider, $class.'::class')) {
+        if ($this->hasQueueRoute($provider, $class)) {
             return;
         }
         if (! str_contains($provider, $marker)) {
@@ -134,6 +134,45 @@ class JobCommand extends Command
         }
         $files->put($path, $provider);
         $this->info("Queue route registered: {$queue}");
+    }
+
+    private function hasQueueRoute(string $provider, string $class): bool
+    {
+        $code = '';
+        foreach (token_get_all($provider) as $token) {
+            $code .= match (is_array($token) ? $token[0] : null) {
+                T_COMMENT, T_DOC_COMMENT => ' ',
+                T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE => '""',
+                default => is_array($token) ? $token[1] : $token,
+            };
+        }
+
+        preg_match('~\bnamespace\s+([\w\\\\]+)\s*[;{]~i', $code, $namespace);
+        preg_match_all('~^\s*use\s+([\w\\\\]+)(?:\s+as\s+(\w+))?\s*;~im', $code, $uses, PREG_SET_ORDER);
+        $imports = [];
+        foreach ($uses as $import) {
+            $parts = explode('\\', $import[1]);
+            $imports[strtolower($import[2] ?? end($parts))] = ltrim($import[1], '\\');
+        }
+
+        preg_match_all('~(?<![\w\\\\])(?:Queue|\\\\Illuminate\\\\Support\\\\Facades\\\\Queue)\s*::\s*route\s*\(\s*([\w\\\\]+)\s*::\s*class\s*,~i', $code, $routes);
+        foreach ($routes[1] as $reference) {
+            if (str_starts_with($reference, '\\')) {
+                $resolved = ltrim($reference, '\\');
+            } else {
+                [$prefix, $suffix] = array_pad(explode('\\', $reference, 2), 2, null);
+                $import = $imports[strtolower($prefix)] ?? null;
+                $resolved = $import === null
+                    ? ltrim(($namespace[1] ?? '').'\\'.$reference, '\\')
+                    : $import.($suffix === null ? '' : '\\'.$suffix);
+            }
+
+            if (strcasecmp($resolved, ltrim($class, '\\')) === 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function getArguments()

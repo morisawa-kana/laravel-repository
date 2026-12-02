@@ -444,6 +444,42 @@ abstract class BaseRepository implements RepositoryCriteriaInterface, Repository
     }
 
     /**
+     * Find one or more records and key the result by the model's primary key.
+     */
+    public function findKeyedById(int|string|array $ids, bool $strict = true, array $columns = ['*'])
+    {
+        $this->applyCriteria();
+        $this->applyScope();
+
+        try {
+            $query = $this->model instanceof Builder ? $this->model : $this->model->newQuery();
+            $model = $query->getModel();
+            if (array_intersect($columns, ['*', $model->getTable().'.*', $model->getKeyName(), $model->getQualifiedKeyName()]) === []) {
+                $columns[] = $model->getQualifiedKeyName();
+            }
+
+            $records = $strict
+                ? $query->findOrFail((array) $ids, $columns)
+                : $query->findMany((array) $ids, $columns);
+        } finally {
+            $this->resetModel();
+        }
+
+        $keys = $records->modelKeys();
+        $result = $this->parserResult($records);
+        if ($result instanceof Collection) {
+            return $result->keyBy($model->getKeyName());
+        }
+        if (array_key_exists('data', $result)) {
+            $result['data'] = array_combine($keys, array_values($result['data']));
+
+            return $result;
+        }
+
+        return array_combine($keys, array_values($result));
+    }
+
+    /**
      * Find data by unique key and value
      *
      * @param  array  $columns
